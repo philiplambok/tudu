@@ -20,8 +20,31 @@
 #
 #   mise run dev          # start it, then follow the logs
 #   mise run dev:stop     # stop it (Ctrl-C on `mise run dev` only detaches)
-#   mise run dev:ui       # interactive dashboard
+#   mise run dev:ui       # terminal dashboard
+#   mise run dev:web      # browser dashboard
 #   mise run dev:status   # what is running
 
 [daemons.serve]
 run = "mise run dev:serve"
+
+# Browser dashboard at http://127.0.0.1:3120 — live daemon status, logs and
+# start/stop, backed by the supervisor's REST API.
+#
+# Two things to know about this block, both consequences of the web UI being
+# owned by the *supervisor* rather than by a project:
+#
+#   1. The supervisor is one per machine, not one per repo. So this turns the
+#      dashboard on for every project that uses pitchfork on this machine, and
+#      the dashboard lists all of their daemons, not just tudu's. That is
+#      usually what you want from a dashboard; `mise run dev:ui` is the scoped
+#      view when it is not.
+#   2. Settings are read once at supervisor startup and do NOT hot-reload.
+#      Changing anything here needs `pitchfork supervisor start --force`,
+#      which is what `mise run dev:web` does for you.
+#
+# bind_address stays on loopback: on a non-loopback address pitchfork requires
+# a bearer token, and a dev dashboard has no business on the LAN.
+[settings.web]
+auto_start = true
+bind_port = 3120
+bind_address = "127.0.0.1"

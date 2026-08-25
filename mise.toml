@@ -222,10 +222,28 @@ description = "Show this workspace's daemons and their state"
 run = "pitchfork list --project"
 
 [tasks."dev:ui"]
-description = "Open pitchfork's interactive dashboard for this workspace"
+description = "Open pitchfork's terminal dashboard for this workspace"
 # --project scopes the dashboard to this checkout's daemons, so a worktree's
 # dashboard does not list every other worktree's server.
 run = "pitchfork tui --project"
+
+[tasks."dev:web"]
+description = "Open pitchfork's browser dashboard (http://127.0.0.1:3120)"
+# The web UI is owned by the supervisor and its settings are read once at
+# startup, so enabling it in pitchfork.toml is not enough on a supervisor that
+# is already running — it has to be restarted. `--force` does that.
+#
+# Restarting the supervisor bounces the daemons it manages, including any other
+# project's, so this is a task you run deliberately rather than something `dev`
+# does for you.
+run = """
+pitchfork supervisor start --force
+echo ""
+echo "🌐 pitchfork dashboard: http://127.0.0.1:3120"
+echo "   Lists every pitchfork daemon on this machine, not just tudu's."
+echo "   For just this checkout's, use: mise run dev:ui"
+open http://127.0.0.1:3120 2>/dev/null || xdg-open http://127.0.0.1:3120 2>/dev/null || true
+"""
 
 [tasks."dev:logs"]
 description = "Follow the dev server's logs"
