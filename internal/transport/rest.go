@@ -24,6 +24,13 @@ type Server struct {
 
 func NewServer(cfg internal.Config, db *gorm.DB) *Server {
 	r := chi.NewRouter()
+	// Order matters. RequestID first so the logger has one to report; RealIP
+	// before it so the logged address is the client's rather than a proxy's;
+	// Recoverer inside the logger so a panic is still logged as the 500 the
+	// client received, instead of vanishing with the goroutine.
+	r.Use(middleware.RequestID)
+	r.Use(middleware.RealIP)
+	r.Use(requestLogger)
 	r.Use(middleware.Recoverer)
 
 	swagger.Register(r)

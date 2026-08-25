@@ -1,0 +1,64 @@
+# Data services for local development.
+#
+# This file is deliberately *only* the database (plus an opt-in DBGate GUI).
+# The app, air, migrations, tests, go vet and codegen all run natively on the
+# host with a mise-managed toolchain — that is where the fast edit-build-run
+# loop lives, and none of it benefits from a container.
+#
+# mise drives this file: `mise run up` is `docker compose up` with a health
+# wait, and every db: task talks to these containers.
+#
+# Ports come from the environment (mise.toml sets the defaults; a worktree's
+# generated mise.local.toml overrides them) and are published on loopback only.
+# COMPOSE_PROJECT_NAME scopes the containers, volumes and network to one
+# workspace, which is what lets several worktrees run their own stacks at once.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-tudu}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --lc-collate=C --lc-ctype=C"
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-tudu}"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+
+  # Opt-in web GUI for the database: `mise run dbgate`. Behind a profile so a
+  # plain `up` never starts it.
+  #
+  # It reaches PostgreSQL over the compose network, so SERVER_postgres is the
+  # service name and the port is the container-internal 5432 — not the
+  # published host port, which shifts per worktree.
+  dbgate:
+    image: dbgate/dbgate:latest
+    profiles: ["dbgate"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${DBGATE_PORT:-3011}:3000"
+    environment:
+      CONNECTIONS: postgres
+      LABEL_postgres: PostgreSQL (${WORKSPACE_NAME:-primary})
+      SERVER_postgres: postgres
+      PORT_postgres: 5432
+      USER_postgres: ${POSTGRES_USER:-postgres}
+      PASSWORD_postgres: ${POSTGRES_PASSWORD:-postgres}
+      DATABASE_postgres: ${POSTGRES_DB:-tudu}
+      ENGINE_postgres: postgres@dbgate-plugin-postgres
+    volumes:
+      - dbgate_data:/root/.dbgate
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  dbgate_data:

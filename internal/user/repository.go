@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/philiplambok/tudu/internal/common/datamodel"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/philiplambok/tudu/internal/common/datamodel"
 	"gorm.io/gorm"
 )
 

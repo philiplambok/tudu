@@ -6,7 +6,7 @@ tmp_dir = "tmp"
   bin = "./tmp/tudu"
   full_bin = "./tmp/tudu serve"
   include_ext = ["go", "yml", "yaml"]
-  exclude_dir = ["tmp", "vendor", "db/migrations", "dx", ".git"]
+  exclude_dir = ["tmp", "vendor", "db/migrations", "script", ".git"]
   delay = 500
   stop_on_error = true
 

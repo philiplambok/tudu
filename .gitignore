@@ -1,5 +1,13 @@
 config.yml
 tmp/
 *.env
+
+# Generated per worktree by `mise run wt:setup`; removed by `mise run wt:teardown`.
+mise.local.toml
+
+# MCP config — may hold personal servers and tokens.
+# Committed baseline lives in .mcp.json.example.
+.mcp.json
+
 .claude/worktrees/
 .claude/settings.local.json

@@ -10,29 +10,23 @@ Dockerized Go REST API for multi-user task management, built to experiment with 
 - **Auth**: JWT (HS256) + bcrypt
 - **Migrations**: goose (SQL files)
 - **API Spec**: OpenAPI 3.0 (`api/openapi.yml`) + Swagger UI
-- **Dev tools**: Docker Compose, air (live reload), oapi-codegen
+- **Dev tools**: mise (tasks + toolchain), pitchfork (dev server daemon), air (live reload), oapi-codegen
 
 ## Getting Started
 
-Everything runs inside Docker — no local Go installation required to run the project. Installing Go locally is recommended for editor/LSP support; see [mise Go installation](https://mise.jdx.dev/lang/go.html).
+Development runs natively with a [mise](https://mise.jdx.dev)-managed
+toolchain. The only thing in a container is PostgreSQL, so Docker and mise are
+the two prerequisites — mise installs Go and everything else itself.
 
 ```bash
-# 1. Build the dev image (first time)
-./dx/build
-
-# 2. Copy and configure
-cp config.example.yml config.yml
-# Edit config.yml: set database.source and jwt.secret
-
-# 3. Start app + PostgreSQL
-./dx/start
-
-# 4. Run migrations
-./dx/db migrate
-
-# 5. Start with live reload
-./dx/dev
+mise trust          # trust this checkout's config (once)
+mise run bootstrap  # prerequisites → toolchain → database → schema
+mise run dev        # server with live reload
 ```
+
+`bootstrap` is safe to re-run and stops with a specific instruction whenever
+something needs a human. `mise run doctor` reports what is broken and how to
+fix it; `mise tasks` lists everything available.
 
 | Service | URL |
 |---|---|
@@ -41,7 +35,11 @@ cp config.example.yml config.yml
 | PostgreSQL | localhost:5434 |
 | DBGate (optional) | http://localhost:3011 |
 
-> Ports shift by `PORT_OFFSET` when running multiple worktrees in parallel. Run `./dx/workspace show` to confirm active assignments.
+> Each parallel worktree gets its own ports. Run `mise run wt:status` to see the layout.
+
+> **The dev server is a daemon.** `mise run dev` tails its logs; Ctrl-C detaches
+> the tail but leaves the server running. Use `mise run dev:stop` to stop it, or
+> `mise run dev:ui` for pitchfork's dashboard.
 
 ## Configuration
 
@@ -92,32 +90,39 @@ Full API spec available at `/swagger.json` and `/swagger/` when the server is ru
 
 ## Development
 
-Development and runtime are containerized, so Docker is the only local application required to develop and run this project.
-
 ```bash
-./dx/test ./...            # run tests
-./dx/lint                  # go vet
-./dx/generate openapi      # regenerate types from api/openapi.yml
-./dx/shell                 # bash shell in container
-./dx/db migrate:rollback   # roll back last migration
-./dx/db status             # migration status
-./dx/dbgate start          # optional DB web GUI
-./dx/stop --remove         # stop + drop volumes
+mise run test ./...          # run tests
+mise run lint                # go vet
+mise run check               # format + vet + tests, before pushing
+mise run generate:openapi    # regenerate types from api/openapi.yml
+mise run db:rollback         # roll back last migration
+mise run db:status           # migration status
+mise run dbgate              # optional DB web GUI
+mise run clean               # stop + drop this workspace's data volume
 ```
 
 ### Multiple Worktrees
 
-Each git worktree can run its own isolated Docker stack with no port conflicts:
+Each git worktree can run a fully isolated stack — its own PostgreSQL
+container, its own volume, its own ports — so several branches can serve at
+once and a migration on one cannot touch another's schema:
 
 ```bash
-# In a second worktree — pick a unique port offset (1, 2, …)
-./dx/workspace init feature-branch 1
-./dx/workspace show    # APP_PORT=8081, POSTGRES_PORT=5435
-./dx/start
-./dx/dev               # → http://localhost:8081
+git worktree add ../tudu-my-feature -b my-feature
+cd ../tudu-my-feature
+
+mise trust
+mise run wt:setup      # allocates a slot; here, ports 8081 / 5435 / 3012
+mise run up
+mise run db:migrate
+mise run dev           # → http://localhost:8081
 ```
 
-See [dx/README.md](dx/README.md) for full multi-worktree documentation.
+`mise run wt:status` shows every worktree and the ports it owns.
+`mise run wt:teardown` releases them — run it before `git worktree remove`.
+
+See [docs/development.md](docs/development.md) for the full guide, including
+the `dx/` → `mise` command mapping.
 
 ## Project Structure
 
@@ -144,7 +149,9 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for a bird's-eye map of the codebase and 
 │   └── config.go
 ├── pkg/
 │   └── openapi/v1/          # Generated types from OpenAPI spec
-└── dx/                      # Docker-based developer scripts
+├── mise.toml                # toolchain, environment, and every dev task
+├── pitchfork.toml           # the dev server daemon
+└── script/dev/              # the scripts those tasks call
 ```
 
 ## CLI
@@ -162,4 +169,4 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for a bird's-eye map of the codebase and 
 - Add end-to-end whitebox API tests that exercise HTTP routes through the application stack.
 - Add database seeding for local development and repeatable manual testing.
 - Find and implement a real-world use case where one domain module depends on another domain module, to simulate cross-domain coordination in this clean architecture experiment.
-- Add `dx/playbooks` with manual smoke-test guides: runnable curls, prerequisites, seeded data assumptions, and expected API/database results.
+- Add `docs/playbooks` with manual smoke-test guides: runnable curls, prerequisites, seeded data assumptions, and expected API/database results.

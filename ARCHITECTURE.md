@@ -109,7 +109,7 @@ Repositories return rows plus a total count. Services wrap results in `util.Pagi
 `api/openapi.yml` is the API contract. Generated Go models live in `pkg/openapi/v1/openapi.gen.go` and are regenerated with:
 
 ```bash
-./dx/generate openapi
+mise run generate:openapi
 ```
 
 Handlers should map between generated OpenAPI models and internal DTOs instead of passing generated models through services or repositories.
@@ -118,7 +118,7 @@ Swagger UI is registered by `internal/swagger` and served by the HTTP server.
 
 ## Persistence
 
-PostgreSQL schema changes live in `db/migrations/` and are applied with goose via `./dx/db migrate` or the `migrate` command. The app uses GORM for database access, but repositories mostly keep SQL shape explicit and map scanned datamodel structs into record DTOs.
+PostgreSQL schema changes live in `db/migrations/` and are applied with goose via `mise run db:migrate` or the `migrate` command. The app uses GORM for database access, but repositories mostly keep SQL shape explicit and map scanned datamodel structs into record DTOs.
 
 The dev PostgreSQL instance is provided by `docker-compose.dev.yml` and exposed on host port `5434`.
 
@@ -129,6 +129,6 @@ Unit tests live beside the code they exercise. Service tests usually use small r
 The usual commands are:
 
 ```bash
-./dx/test ./...
-./dx/test ./internal/task -run TestName -v
+mise run test ./...
+mise run test ./internal/task -run TestName -v
 ```
