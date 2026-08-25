@@ -1,0 +1,27 @@
+# pitchfork.toml — the dev server daemon.
+#
+# pitchfork (https://github.com/jdx/pitchfork) supervises the server so it runs
+# in the background rather than owning a terminal. That is what makes several
+# worktrees at once workable: three branches can serve simultaneously, each
+# from a terminal you are free to close.
+#
+# The daemon deliberately runs a mise task rather than a raw command. The
+# actual command, working directory and every environment variable stay in
+# mise.toml's [tasks] and [env], so this file cannot drift from the task, and
+# a daemon cannot come up with a different environment than the same task run
+# by hand. It also means a worktree's daemon picks up that worktree's
+# mise.local.toml — its own port, its own database — with nothing to configure
+# here.
+#
+# pitchfork namespaces daemons by directory, so `serve` in one worktree is a
+# different daemon from `serve` in another and `dev:stop` cannot cross over.
+#
+# Day-to-day:
+#
+#   mise run dev          # start it, then follow the logs
+#   mise run dev:stop     # stop it (Ctrl-C on `mise run dev` only detaches)
+#   mise run dev:ui       # interactive dashboard
+#   mise run dev:status   # what is running
+
+[daemons.serve]
+run = "mise run dev:serve"

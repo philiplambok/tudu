@@ -1,5 +1,9 @@
 config.yml
 tmp/
 *.env
+
+# Generated per worktree by `mise run wt:setup`; removed by `mise run wt:teardown`.
+mise.local.toml
+
 .claude/worktrees/
 .claude/settings.local.json

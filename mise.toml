@@ -1,0 +1,319 @@
+#
+# mise.toml — the entry point for developing tudu.
+#
+# The split this stack assumes: PostgreSQL runs as a container (from
+# script/dev/compose.yml), and everything else — the app, air, migrations,
+# tests, go vet, codegen — runs as an ordinary host process with a
+# mise-managed toolchain. The edit-build-run loop has no container in it.
+#
+# Quick start:
+#
+#   mise trust                 # trust this config (once per checkout)
+#   mise run bootstrap         # prerequisites → tools → database → schema
+#   mise run dev               # start the server with live reload
+#
+# bootstrap is safe to re-run at any point and stops with a specific
+# instruction whenever something genuinely needs a human. To drive the steps
+# individually instead: preflight, install, up, setup.
+#
+# Day to day:
+#
+#   mise run up / down / status   # PostgreSQL
+#   mise run dev / dev:stop       # the server
+#   mise run dev:ui               # pitchfork's dashboard
+#   mise run check                # fmt + vet + tests, before pushing
+#   mise run doctor               # what is broken and how to fix it
+#   mise tasks                    # list everything
+#
+# Several worktrees at once: `mise run wt:setup` in each. See
+# docs/development.md § Parallel worktrees.
+#
+
+[tools]
+go = "1.26"
+# Runs the dev server as a daemon — see ./pitchfork.toml.
+pitchfork = "2.22.0"
+# Live reload. Pinned here rather than added to go.mod's tool block: air
+# depends on Hugo's file-watching packages, so `go get -tool` would pull all of
+# Hugo, godartsass and libsass into an API service's dependency graph for a
+# binary that never ships. It only watches files, so go.sum is not the right
+# place for it.
+air = "1.67.4"
+
+# oapi-codegen is NOT here — it stays in go.mod's `tool (...)` block, because it
+# generates code that is committed and compiled, and that should be pinned by
+# the same go.sum as the rest of the build.
+#
+# The goose CLI is in neither: migrations run through the app's own `migrate`
+# command, which imports the goose library directly. The standalone binary
+# would drag ClickHouse, MySQL, MSSQL, Vertica, YDB and Turso drivers into a
+# Postgres-only service.
+
+[env]
+# --- Workspace ---------------------------------------------------------------
+#
+# Defaults here are the primary checkout's (slot 0). A worktree overrides every
+# one of them through the mise.local.toml that `mise run wt:setup` generates —
+# every value written out in full rather than derived, because [env] templates
+# are only re-rendered under `mise run`, not under `mise exec`.
+WORKSPACE_NAME = "primary"
+PORT_OFFSET = "0"
+
+# Scopes containers, volumes and networks — two workspaces with different
+# project names cannot see each other's database.
+#
+# Deliberately a literal, NOT `{{ env.COMPOSE_PROJECT_NAME | default(...) }}`.
+# docker compose reads this name straight from the environment itself, so
+# deferring to an ambient value means a stray export in someone's shell — set
+# for an entirely different repo — silently creates tudu's containers and
+# volumes inside that project. That is not hypothetical: it is what happened
+# the first time this file was run. mise.local.toml is the override path, and
+# it takes precedence over this.
+COMPOSE_PROJECT_NAME = "tudu-primary"
+
+# Base ports, unchanged from what the old dx/ scripts published.
+#
+# Literals for the same reason as the project name. APP_PORT in particular is a
+# name half the world exports — this machine already had APP_PORT=3000 set
+# globally, which would have quietly moved the server off 8080 and taken
+# ENV_HTTP_SERVER_PORT with it. To use different ports, edit mise.local.toml
+# (in a worktree, `mise run wt:setup` writes it for you); that file's [env]
+# takes precedence over this one.
+APP_PORT = "8080"
+POSTGRES_PORT = "5434"
+DBGATE_PORT = "3011"
+
+POSTGRES_USER = "postgres"
+POSTGRES_PASSWORD = "postgres"
+POSTGRES_DB = "tudu"
+
+# --- Application config ------------------------------------------------------
+#
+# cmd.loadConfig reads config.yml through viper with EnvPrefix "env" and a
+# "." → "_" key replacer, so `database.source` is settable as
+# ENV_DATABASE_SOURCE and an unprefixed name is silently ignored.
+#
+# config.yml is gitignored and per-developer; these two overrides are what let
+# the same file work unchanged in every worktree, at whatever ports that
+# worktree was given. Everything else (log level, JWT secret) stays in the file.
+ENV_DATABASE_SOURCE = "postgresql://postgres:postgres@127.0.0.1:5434/tudu?sslmode=disable"
+ENV_HTTP_SERVER_PORT = "8080"
+
+# Run in UTC, as the container did.
+#
+# The old dev image carried no tzdata configuration, so every process under
+# Docker ran in UTC. Natively they inherit the host zone, which here is
+# Asia/Jakarta (+07) — and a seven-hour offset between Go's clock and the
+# timestamps PostgreSQL writes is exactly the kind of thing that makes a
+# date-range test pass in CI and fail on a laptop.
+TZ = "UTC"
+
+# ---------------------------------------------------------------------------
+# Getting started. `bootstrap` is the only command a new developer needs.
+# ---------------------------------------------------------------------------
+
+[tasks.bootstrap]
+description = "Fresh clone → running stack, in one command. Start here."
+run = "bash script/dev/bootstrap.sh"
+
+[tasks.preflight]
+description = "Check host prerequisites and print the exact install command"
+run = "bash script/dev/preflight.sh"
+
+[tasks.install]
+description = "Download Go modules and warm the go.mod tools"
+run = "bash script/dev/install-deps.sh"
+
+[tasks.setup]
+description = "First-run setup: config.yml and migrations"
+depends = ["install"]
+run = "bash script/dev/setup.sh"
+
+[tasks.doctor]
+description = "Check that the toolchain, config and services are healthy"
+run = "bash script/dev/doctor.sh"
+
+# ---------------------------------------------------------------------------
+# PostgreSQL. Short aliases because these get typed many times a day.
+# ---------------------------------------------------------------------------
+
+[tasks."services:init"]
+description = "Pull the PostgreSQL image"
+run = "bash script/dev/services.sh init"
+
+[tasks."services:up"]
+description = "Start PostgreSQL (initialises the cluster on first run)"
+alias = "up"
+run = "bash script/dev/services.sh up"
+
+[tasks."services:down"]
+description = "Stop PostgreSQL, keeping the data"
+alias = "down"
+run = "bash script/dev/services.sh down"
+
+[tasks."services:restart"]
+description = "Restart PostgreSQL"
+run = "bash script/dev/services.sh restart"
+
+[tasks."services:status"]
+description = "Show whether PostgreSQL is running, and on which ports"
+alias = "status"
+run = "bash script/dev/services.sh status"
+
+[tasks."services:logs"]
+description = "Tail the PostgreSQL logs"
+alias = "logs"
+run = "bash script/dev/services.sh logs"
+
+[tasks.clean]
+description = "Remove this workspace's containers AND its data volume (destructive)"
+run = "bash script/dev/services.sh clean"
+
+[tasks.dbgate]
+description = "Start DBGate, the opt-in web GUI for the database"
+run = "bash script/dev/services.sh dbgate start"
+
+[tasks."dbgate:stop"]
+description = "Stop DBGate"
+run = "bash script/dev/services.sh dbgate stop"
+
+[tasks."dbgate:open"]
+description = "Open DBGate in a browser"
+run = "bash script/dev/services.sh dbgate open"
+
+# ---------------------------------------------------------------------------
+# Running the server.
+#
+# The processes are DAEMONS, managed by pitchfork (./pitchfork.toml). Ctrl-C on
+# `mise run dev` detaches the log tail — the server keeps running. That is what
+# makes several worktrees at once pleasant, and it is the one behavioural
+# difference from the old ./dx/dev worth knowing about.
+# ---------------------------------------------------------------------------
+
+[tasks.dev]
+description = "Start the server with live reload, then follow the logs"
+# The services check comes first: booting against a dead database buries the
+# real problem under connection retries. `ensure` is a no-op when it is up.
+#
+# --port makes `start` wait until the server is actually listening before it
+# returns, so the URL below is printed only once it is true.
+run = """
+bash script/dev/services.sh ensure
+pitchfork start serve --force --port "$APP_PORT"
+echo ""
+echo "🚀 tudu (${WORKSPACE_NAME}) is serving on http://localhost:${APP_PORT}"
+echo "   Swagger UI   http://localhost:${APP_PORT}/swagger/"
+echo "   Dashboard    mise run dev:ui"
+echo "   Stop it      mise run dev:stop      (Ctrl-C only detaches these logs)"
+echo ""
+pitchfork logs serve --follow
+"""
+
+[tasks."dev:stop"]
+description = "Stop the dev server daemon"
+run = "pitchfork stop serve"
+
+[tasks."dev:restart"]
+description = "Restart the dev server daemon"
+run = "pitchfork restart serve"
+
+[tasks."dev:status"]
+description = "Show this workspace's daemons and their state"
+run = "pitchfork list --project"
+
+[tasks."dev:ui"]
+description = "Open pitchfork's interactive dashboard for this workspace"
+# --project scopes the dashboard to this checkout's daemons, so a worktree's
+# dashboard does not list every other worktree's server.
+run = "pitchfork tui --project"
+
+[tasks."dev:logs"]
+description = "Follow the dev server's logs"
+run = "pitchfork logs serve --follow"
+
+[tasks."dev:serve"]
+description = "The server process itself — what the pitchfork daemon runs"
+hide = true
+run = """
+# Fail fast on a dead database: this runs inside a daemon, where a process that
+# boots anyway just spams connection errors over the real problem.
+bash script/dev/services.sh check
+air -c .air.toml
+"""
+
+# ---------------------------------------------------------------------------
+# Database.
+# ---------------------------------------------------------------------------
+
+[tasks."db:migrate"]
+description = "Apply pending migrations"
+run = "bash script/dev/db.sh migrate"
+
+[tasks."db:rollback"]
+description = "Roll back the most recent migration"
+run = "bash script/dev/db.sh rollback"
+
+[tasks."db:status"]
+description = "Show which migrations have been applied"
+run = "bash script/dev/db.sh status"
+
+[tasks."db:migration"]
+description = "Create a new migration file: mise run db:migration add_tasks_priority"
+run = "bash script/dev/db.sh migration"
+
+[tasks."db:create"]
+description = "Create the development database if it does not exist"
+run = "bash script/dev/db.sh create"
+
+[tasks."db:reset"]
+description = "Drop, recreate and migrate the database (destructive)"
+run = "bash script/dev/db.sh reset"
+
+[tasks."db:psql"]
+description = "Open a psql shell on the development database"
+run = "bash script/dev/db.sh psql"
+
+# ---------------------------------------------------------------------------
+# Tests, linters, codegen.
+# ---------------------------------------------------------------------------
+
+[tasks.test]
+description = "Run the tests: mise run test [./pkg -run TestName -v]"
+run = "bash script/dev/test.sh"
+
+[tasks.lint]
+description = "Run go vet"
+run = "bash script/dev/lint.sh"
+
+[tasks.fmt]
+description = "Format the codebase (gofmt -s -w)"
+run = "bash script/dev/lint.sh --fmt"
+
+[tasks."fmt:check"]
+description = "Fail if anything is not gofmt-clean"
+run = "bash script/dev/lint.sh --fmt-check"
+
+[tasks.check]
+description = "Run before pushing: format check + vet + tests"
+run = "bash script/dev/check.sh"
+
+[tasks."generate:openapi"]
+description = "Regenerate pkg/openapi/v1/openapi.gen.go from api/openapi.yml"
+run = "bash script/dev/generate.sh openapi"
+
+# ---------------------------------------------------------------------------
+# Parallel worktrees — several branches running at once, each with its own
+# database and ports. See docs/development.md § Parallel worktrees.
+# ---------------------------------------------------------------------------
+
+[tasks."wt:setup"]
+description = "Give THIS worktree its own stack: own ports, own database"
+run = "bash script/dev/worktree.sh setup"
+
+[tasks."wt:teardown"]
+description = "Remove this worktree's containers, volume and config; release its slot"
+run = "bash script/dev/worktree.sh teardown"
+
+[tasks."wt:status"]
+description = "Show every registered worktree and the ports it owns"
+run = "bash script/dev/worktree.sh status"
