@@ -1,0 +1,10 @@
+{
+  "$schema": "https://modelcontextprotocol.io/schema/mcp-config.schema.json",
+  "mcpServers": {
+    "pitchfork": {
+      "type": "stdio",
+      "command": "pitchfork",
+      "args": ["mcp"]
+    }
+  }
+}

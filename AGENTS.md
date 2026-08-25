@@ -47,10 +47,16 @@ go build ./...
 
 `mise run dev` starts the server under pitchfork and tails its logs. **Ctrl-C
 detaches the tail; the server keeps running.** Use `mise run dev:stop` to stop
-it, `mise run dev:status` to check, `mise run dev:ui` for the dashboard.
+it, `mise run dev:status` to check, `mise run dev:ui` for the terminal
+dashboard and `mise run dev:web` for the browser one.
 
 This matters when working autonomously: after `mise run dev`, do not assume the
 server stopped when the command returned. Stop it explicitly, or reuse it.
+
+pitchfork also exposes an MCP server (`.mcp.json`, created by `mise run
+setup`), with `pitchfork_status`, `pitchfork_start`, `pitchfork_stop`,
+`pitchfork_restart` and `pitchfork_logs`. Prefer those over shelling out when
+they are available — they report the daemon's real state.
 
 ### Multiple worktrees
 

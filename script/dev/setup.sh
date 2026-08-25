@@ -35,6 +35,18 @@ else
     info "   database.source and http_server.port are overridden by mise — see mise.toml"
 fi
 
+# --- MCP ---------------------------------------------------------------------
+#
+# Gives an MCP-capable assistant the pitchfork tools (status/start/stop/
+# restart/logs), so it can manage the dev server rather than guess at it.
+# Gitignored, because this is also where personal servers and tokens go.
+if [ -f .mcp.json ]; then
+    ok ".mcp.json present"
+else
+    cp .mcp.json.example .mcp.json
+    ok ".mcp.json created from .mcp.json.example"
+fi
+
 # --- database ----------------------------------------------------------------
 if postgres_running; then
     ok "PostgreSQL running on 127.0.0.1:${POSTGRES_PORT}"

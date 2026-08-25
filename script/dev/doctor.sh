@@ -53,6 +53,7 @@ check "oapi-codegen" "go tool oapi-codegen --version" "mise run install"
 echo ""
 info "Configuration"
 check "config.yml"  "test -f config.yml"     "mise run setup"
+check ".mcp.json"   "test -f .mcp.json"      "cp .mcp.json.example .mcp.json"
 
 echo ""
 info "Services"

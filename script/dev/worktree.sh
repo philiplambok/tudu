@@ -181,6 +181,9 @@ cmd_setup() {
 
     info "🔗 Linking untracked state from the primary checkout..."
     link_from_primary "$primary" "config.yml"
+    # Gitignored too, and a worktree with no MCP config silently loses the
+    # pitchfork tools in whichever assistant is being used here.
+    link_from_primary "$primary" ".mcp.json"
 
     echo ""
     ok "Worktree ready (slot ${idx})"
@@ -216,7 +219,10 @@ cmd_teardown() {
         COMPOSE_PROJECT_NAME="$project" compose --profile dbgate down --volumes --remove-orphans >/dev/null 2>&1 || true
     fi
 
-    [ -L "$REPO_ROOT/config.yml" ] && rm -f "$REPO_ROOT/config.yml" && info "   unlinked config.yml"
+    local rel
+    for rel in "config.yml" ".mcp.json"; do
+        if [ -L "$REPO_ROOT/$rel" ]; then rm -f "$REPO_ROOT/$rel"; info "   unlinked $rel"; fi
+    done
 
     rm -f "$LOCAL_TOML"
 

@@ -47,7 +47,8 @@ knowing before it surprises you.
 mise run dev          # start it, follow the logs
 mise run dev:logs     # re-attach to the logs
 mise run dev:status   # is it running?
-mise run dev:ui       # interactive dashboard
+mise run dev:ui       # terminal dashboard
+mise run dev:web      # browser dashboard
 mise run dev:restart
 mise run dev:stop     # actually stop it
 ```
@@ -55,6 +56,14 @@ mise run dev:stop     # actually stop it
 `mise run dev:ui` opens pitchfork's TUI dashboard: live status, log viewing,
 start/stop, fuzzy search. It is scoped to this checkout, so a worktree's
 dashboard shows that worktree's server and not every other one on the machine.
+
+`mise run dev:web` opens the browser dashboard at http://127.0.0.1:3120. The
+web UI is owned by the *supervisor*, which is one per machine rather than one
+per project, so it lists every pitchfork daemon you have running — across every
+repo — not just tudu's. Its settings are also read once at supervisor startup
+and do not hot-reload, which is why `dev:web` restarts the supervisor. That
+bounces other projects' daemons, so it is a deliberate command rather than
+something `mise run dev` does for you.
 
 The upside of daemons is the next section: several branches can serve at once,
 each from a terminal you are free to close.
@@ -78,7 +87,8 @@ each from a terminal you are free to close.
 |---|---|
 | `mise run dev` | Start with live reload, follow the logs |
 | `mise run dev:stop` | Stop the daemon |
-| `mise run dev:ui` | pitchfork's interactive dashboard |
+| `mise run dev:ui` | pitchfork's terminal dashboard (this checkout only) |
+| `mise run dev:web` | pitchfork's browser dashboard, port 3120 (all projects) |
 | `mise run dev:status` | List this checkout's daemons |
 | `mise run dev:logs` | Follow the logs |
 
@@ -178,6 +188,28 @@ slot's ports, so the next worktree given that slot fails to bind. If it does
 happen, `wt:setup` notices the busy port and tells you how to find the
 leftovers — or `pitchfork list` shows every daemon on the machine, namespaced
 by directory.
+
+## MCP (AI assistants)
+
+pitchfork ships an MCP server, so an assistant can manage the dev server
+directly instead of guessing at its state. `.mcp.json.example` is the committed
+baseline; `mise run setup` copies it to `.mcp.json`, which is gitignored
+because that is also where personal servers and tokens go.
+
+```json
+{
+  "mcpServers": {
+    "pitchfork": { "type": "stdio", "command": "pitchfork", "args": ["mcp"] }
+  }
+}
+```
+
+Five tools: `pitchfork_status`, `pitchfork_start`, `pitchfork_stop`,
+`pitchfork_restart`, `pitchfork_logs`. Worth having — the server being a daemon
+is exactly the thing an assistant otherwise gets wrong, assuming it stopped
+when a command returned.
+
+`wt:setup` symlinks `.mcp.json` into a worktree along with `config.yml`.
 
 ## Configuration
 
